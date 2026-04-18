@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>CodeDNA — Code Fingerprint Visualizer</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=Bebas+Neue&family=DM+Sans:wght@300;400;600&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg:       #080b10;
+  --surface:  #0e1220;
+  --border:   #1e2540;
+  --text:     #c8d8f0;
+  --dim:      #445070;
+  --accent:   #00f5c4;
+  --gold:     #f5c400;
+  --rose:     #ff5577;
+  --blue:     #4488ff;
+  --orange:   #ff8844;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'DM Sans', sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Ambient background glow */
+body::before {
+  content: '';
+  position: fixed;
+  top: -200px; left: 50%;
+  transform: translateX(-50%);
+  width: 800px; height: 400px;
+  background: radial-gradient(ellipse, rgba(0,245,196,0.04) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+/* ── Header ── */
+header {
+  padding: 32px 48px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.logo {
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 36px;
+  letter-spacing: 6px;
+  color: var(--accent);
+  text-shadow: 0 0 40px rgba(0,245,196,0.3);
+}
+.logo span { color: var(--dim); }
+.tagline {
+  font-size: 12px;
+  color: var(--dim);
+  font-family: 'DM Mono', monospace;
+  letter-spacing: 2px;
+}
+
+/* ── Main Layout ── */
+.app {
+  display: grid;
+  grid-template-columns: 420px 1fr;
+  gap: 24px;
+  padding: 32px 48px;
+  min-height: calc(100vh - 100px);
+}
+
+/* ── Left Panel ── */
+.panel-left { display: flex; flex-direction: column; gap: 16px; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.card-header {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.card-title {
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: var(--dim);
+  text-transform: uppercase;
+}
+.dot-indicator {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+  animation: pulse 2s infinite;
+}
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+/* Language selector */
+.lang-row {
+  display: flex;
+  gap: 6px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+}
+.lang-btn {
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--dim);
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.lang-btn:hover { border-color: var(--accent); color: var(--accent); }
+.lang-btn.active { background: rgba(0,245,196,0.08); border-color: var(--accent); color: var(--accent); }
+
+/* Code input */
+textarea {
+  width: 100%;
+  min-height: 260px;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+  line-height: 1.7;
+  padding: 16px 18px;
+  resize: vertical;
+  outline: none;
+}
+textarea::placeholder { color: var(--dim); }
+
+.analyze-btn {
+  width: 100%;
+  padding: 14px;
+  background: var(--accent);
+  color: #080b10;
+  border: none;
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 18px;
+  letter-spacing: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.analyze-btn:hover {
+  background: #00ddb0;
+  box-shadow: 0 0 30px rgba(0,245,196,0.3);
+}
+.analyze-btn:active { transform: scale(0.99); }
+.analyze-btn:disabled { background: var(--border); color: var(--dim); cursor: not-allowed; box-shadow: none; }
+
+/* Token stats */
+.stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 1px;
+  background: var(--border);
+}
+.stat-cell {
+  background: var(--surface);
+  padding: 14px 16px;
+  text-align: center;
+}
+.stat-n {
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 28px;
+  line-height: 1;
+  color: var(--accent);
+}
+.stat-l { font-size: 9px; color: var(--dim); letter-spacing: 1.5px; margin-top: 3px; font-family: 'DM Mono', monospace; }
+
+/* Top keywords */
+.kw-list { padding: 12px 18px; display: flex; flex-wrap: wrap; gap: 6px; }
+.kw-tag {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  padding: 3px 9px;
+  border-radius: 20px;
+  border: 1px solid;
+  transition: all 0.2s;
+}
+
+/* Trait radar */
+.traits { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.trait-row { display: flex; align-items: center; gap: 10px; }
+.trait-name { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--dim); width: 90px; flex-shrink: 0; }
+.trait-bar-bg { flex: 1; height: 4px; background: rgba(255,255,255,0.05); border-radius: 2px; overflow: hidden; }
+.trait-bar { height: 100%; border-radius: 2px; transition: width 0.8s cubic-bezier(0.16,1,0.3,1); }
+.trait-val { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--dim); width: 28px; text-align: right; }
+
+/* ── Right Panel ── */
+.panel-right { display: flex; flex-direction: column; gap: 16px; }
+
+.canvas-card { flex: 1; min-height: 500px; position: relative; }
+canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 0 0 12px 12px;
+}
+
+.viz-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+}
+.viz-tab {
+  padding: 12px 20px;
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  color: var(--dim);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: all 0.15s;
+}
+.viz-tab:hover { color: var(--text); }
+.viz-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+.empty-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--dim);
+}
+.empty-icon { font-size: 48px; opacity: 0.3; }
+.empty-text { font-family: 'DM Mono', monospace; font-size: 12px; letter-spacing: 2px; }
+
+/* Waveform card */
+.wave-card { min-height: 120px; position: relative; }
+.wave-card canvas { border-radius: 0 0 12px 12px; }
+
+/* Export row */
+.export-row {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+.export-btn {
+  padding: 8px 18px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--dim);
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s;
+  letter-spacing: 1px;
+}
+.export-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Loading overlay */
+.loading {
+  position: absolute;
+  inset: 0;
+  background: rgba(8,11,16,0.8);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  z-index: 10;
+}
+.loading.show { display: flex; }
+.spinner {
+  width: 36px; height: 36px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Sample code buttons */
+.samples { display: flex; gap: 6px; padding: 10px 18px; border-bottom: 1px solid var(--border); }
+.sample-btn {
+  padding: 4px 10px;
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.sample-btn:hover { color: var(--gold); border-color: var(--gold); }
+
+@media (max-width: 900px) {
+  .app { grid-template-columns: 1fr; padding: 16px; }
+  header { padding: 20px 16px 0; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Code<span>DNA</span></div>
+  <div class="tagline">every program has a fingerprint</div>
+</header>
+
+<div class="app">
+
+  <!-- ── LEFT PANEL ── -->
+  <div class="panel-left">
+
+    <div class="card">
+      <div class="card-header">
+        <div class="dot-indicator"></div>
+        <div class="card-title">Source Code Input</div>
+      </div>
+      <div class="lang-row">
+        <button class="lang-btn active" onclick="setLang('java',this)">Java</button>
+        <button class="lang-btn" onclick="setLang('python',this)">Python</button>
+        <button class="lang-btn" onclick="setLang('javascript',this)">JavaScript</button>
+        <button class="lang-btn" onclick="setLang('c',this)">C</button>
+      </div>
+      <div class="samples">
+        <span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--dim);margin-right:4px;">Try:</span>
+        <button class="sample-btn" onclick="loadSample('fibonacci')">Fibonacci</button>
+        <button class="sample-btn" onclick="loadSample('sorting')">Sort</button>
+        <button class="sample-btn" onclick="loadSample('oop')">OOP</button>
+      </div>
+      <textarea id="codeInput" placeholder="// Paste your code here...
+// CodeDNA will analyze its structure
+// and generate a unique visual fingerprint.
+
+public class Hello {
+    public static void main(String[] args) {
+        System.out.println(&quot;Hello, World!&quot;);
+    }
+}"></textarea>
+      <button class="analyze-btn" id="analyzeBtn" onclick="analyze()">GENERATE FINGERPRINT</button>
+    </div>
+
+    <!-- Stats -->
+    <div class="card" id="statsCard" style="opacity:0.3;transition:opacity 0.5s">
+      <div class="card-header">
+        <div class="card-title">Token Analysis</div>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-cell"><div class="stat-n" id="s-kw">—</div><div class="stat-l">KEYWORDS</div></div>
+        <div class="stat-cell"><div class="stat-n" id="s-id">—</div><div class="stat-l">IDENTIFIERS</div></div>
+        <div class="stat-cell"><div class="stat-n" id="s-op">—</div><div class="stat-l">OPERATORS</div></div>
+        <div class="stat-cell"><div class="stat-n" id="s-lit">—</div><div class="stat-l">LITERALS</div></div>
+        <div class="stat-cell"><div class="stat-n" id="s-cm">—</div><div class="stat-l">COMMENTS</div></div>
+        <div class="stat-cell"><div class="stat-n" id="s-ln">—</div><div class="stat-l">LINES</div></div>
+      </div>
+    </div>
+
+    <!-- Top Keywords -->
+    <div class="card" id="kwCard" style="opacity:0.3;transition:opacity 0.5s">
+      <div class="card-header"><div class="card-title">Keyword Frequency</div></div>
+      <div class="kw-list" id="kwList"><span style="color:var(--dim);font-size:11px;font-family:'DM Mono',monospace">Run analysis to see keywords</span></div>
+    </div>
+
+    <!-- Personality traits -->
+    <div class="card" id="traitCard" style="opacity:0.3;transition:opacity 0.5s">
+      <div class="card-header"><div class="card-title">Code Personality</div></div>
+      <div class="traits">
+        <div class="trait-row">
+          <div class="trait-name">COMPLEXITY</div>
+          <div class="trait-bar-bg"><div class="trait-bar" id="t-complexity" style="width:0%;background:var(--rose)"></div></div>
+          <div class="trait-val" id="tv-complexity">0</div>
+        </div>
+        <div class="trait-row">
+          <div class="trait-name">VERBOSITY</div>
+          <div class="trait-bar-bg"><div class="trait-bar" id="t-verbosity" style="width:0%;background:var(--orange)"></div></div>
+          <div class="trait-val" id="tv-verbosity">0</div>
+        </div>
+        <div class="trait-row">
+          <div class="trait-name">ABSTRACTION</div>
+          <div class="trait-bar-bg"><div class="trait-bar" id="t-abstraction" style="width:0%;background:var(--blue)"></div></div>
+          <div class="trait-val" id="tv-abstraction">0</div>
+        </div>
+        <div class="trait-row">
+          <div class="trait-name">STRUCTURE</div>
+          <div class="trait-bar-bg"><div class="trait-bar" id="t-structure" style="width:0%;background:var(--gold)"></div></div>
+          <div class="trait-val" id="tv-structure">0</div>
+        </div>
+        <div class="trait-row">
+          <div class="trait-name">LITERACY</div>
+          <div class="trait-bar-bg"><div class="trait-bar" id="t-literacy" style="width:0%;background:var(--accent)"></div></div>
+          <div class="trait-val" id="tv-literacy">0</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── RIGHT PANEL ── -->
+  <div class="panel-right">
+
+    <!-- Main DNA Canvas -->
+    <div class="card canvas-card" id="mainCard">
+      <div class="card-header" style="justify-content:space-between">
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="dot-indicator" style="background:var(--gold);box-shadow:0 0 8px var(--gold)"></div>
+          <div class="card-title">DNA Fingerprint</div>
+        </div>
+        <div class="export-row">
+          <button class="export-btn" onclick="exportPNG()">↓ EXPORT PNG</button>
+          <button class="export-btn" onclick="copyHash()">⧉ COPY HASH</button>
+        </div>
+      </div>
+      <div class="viz-tabs">
+        <div class="viz-tab active" onclick="setViz('dna',this)">DNA HELIX</div>
+        <div class="viz-tab" onclick="setViz('radial',this)">RADIAL</div>
+        <div class="viz-tab" onclick="setViz('scatter',this)">SCATTER</div>
+        <div class="viz-tab" onclick="setViz('bars',this)">BARS</div>
+      </div>
+      <div style="position:relative;height:420px">
+        <div class="empty-state" id="emptyState">
+          <div class="empty-icon">🧬</div>
+          <div class="empty-text">PASTE CODE → GENERATE FINGERPRINT</div>
+        </div>
+        <canvas id="mainCanvas"></canvas>
+        <div class="loading" id="mainLoading"><div class="spinner"></div></div>
+      </div>
+    </div>
+
+    <!-- Waveform -->
+    <div class="card wave-card">
+      <div class="card-header">
+        <div class="card-title">Line Structure Waveform</div>
+      </div>
+      <div style="position:relative;height:100px">
+        <canvas id="waveCanvas"></canvas>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ── State ─────────────────────────────────────────────────────────────────────
+let currentLang = 'java';
+let currentViz  = 'dna';
+let analysisData = null;
+let animFrame    = null;
+let animT        = 0;
+
+const SERVER = 'http://localhost:8080';
+
+// ── Sample Code ───────────────────────────────────────────────────────────────
+const SAMPLES = {
+  fibonacci: `// Fibonacci with memoization
+import java.util.HashMap;
+
+public class Fibonacci {
+    private static HashMap<Integer, Long> memo = new HashMap<>();
+
+    public static long fib(int n) {
+        if (n <= 1) return n;
+        if (memo.containsKey(n)) return memo.get(n);
+        long result = fib(n - 1) + fib(n - 2);
+        memo.put(n, result);
+        return result;
+    }
+
+    public static void main(String[] args) {
+        for (int i = 0; i <= 20; i++) {
+            System.out.println("fib(" + i + ") = " + fib(i));
+        }
+    }
+}`,
+  sorting: `// Merge Sort implementation
+public class MergeSort {
+    public static void mergeSort(int[] arr, int left, int right) {
+        if (left < right) {
+            int mid = (left + right) / 2;
+            mergeSort(arr, left, mid);
+            mergeSort(arr, mid + 1, right);
+            merge(arr, left, mid, right);
+        }
+    }
+
+    static void merge(int[] arr, int l, int m, int r) {
+        int n1 = m - l + 1, n2 = r - m;
+        int[] L = new int[n1], R = new int[n2];
+        for (int i = 0; i < n1; i++) L[i] = arr[l + i];
+        for (int j = 0; j < n2; j++) R[j] = arr[m + 1 + j];
+        int i = 0, j = 0, k = l;
+        while (i < n1 && j < n2)
+            arr[k++] = (L[i] <= R[j]) ? L[i++] : R[j++];
+        while (i < n1) arr[k++] = L[i++];
+        while (j < n2) arr[k++] = R[j++];
+    }
+}`,
+  oop: `// Object-Oriented Design Pattern — Observer
+import java.util.*;
+
+interface Observer {
+    void update(String event);
+}
+
+class EventBus {
+    private Map<String, List<Observer>> listeners = new HashMap<>();
+
+    public void subscribe(String event, Observer observer) {
+        listeners.computeIfAbsent(event, k -> new ArrayList<>()).add(observer);
+    }
+
+    public void publish(String event) {
+        List<Observer> obs = listeners.getOrDefault(event, Collections.emptyList());
+        for (Observer o : obs) o.update(event);
+    }
+}
+
+public class Main {
+    public static void main(String[] args) {
+        EventBus bus = new EventBus();
+        bus.subscribe("login", e -> System.out.println("User logged in: " + e));
+        bus.subscribe("login", e -> System.out.println("Audit log: " + e));
+        bus.publish("login");
+    }
+}`
+};
+
+function loadSample(name) {
+  document.getElementById('codeInput').value = SAMPLES[name];
+}
+
+function setLang(lang, btn) {
+  currentLang = lang;
+  document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+function setViz(viz, tab) {
+  currentViz = viz;
+  document.querySelectorAll('.viz-tab').forEach(t => t.classList.remove('active'));
+  tab.classList.add('active');
+  if (analysisData) renderMainViz(analysisData);
+}
+
+// ── Analyze ───────────────────────────────────────────────────────────────────
+async function analyze() {
+  const code = document.getElementById('codeInput').value.trim();
+  if (!code) return;
+
+  document.getElementById('mainLoading').classList.add('show');
+  document.getElementById('analyzeBtn').disabled = true;
+  document.getElementById('emptyState').style.display = 'none';
+
+  try {
+    // Try Java backend first
+    const resp = await fetch(`${SERVER}/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, language: currentLang })
+    });
+    analysisData = await resp.json();
+  } catch (e) {
+    // Fallback: run analysis in-browser JS (same logic as Java)
+    console.log('Java server not running — using browser fallback');
+    analysisData = analyzeInBrowser(code, currentLang);
+  }
+
+  updateUI(analysisData);
+  renderMainViz(analysisData);
+  renderWave(analysisData);
+
+  document.getElementById('mainLoading').classList.remove('show');
+  document.getElementById('analyzeBtn').disabled = false;
+  document.getElementById('statsCard').style.opacity = '1';
+  document.getElementById('kwCard').style.opacity = '1';
+  document.getElementById('traitCard').style.opacity = '1';
+}
+
+// ── In-Browser Fallback Analyzer ──────────────────────────────────────────────
+function analyzeInBrowser(code, lang) {
+  const KEYWORDS = {
+    java: ['public','private','protected','class','interface','extends','implements','new',
+           'return','if','else','for','while','do','switch','case','break','continue',
+           'try','catch','finally','throw','throws','import','package','static','final',
+           'void','int','long','double','float','boolean','char','byte','short','null','true','false'],
+    python: ['def','class','import','from','return','if','elif','else','for','while','try',
+             'except','finally','with','as','pass','break','continue','lambda','yield',
+             'None','True','False','and','or','not','in','is','global','nonlocal'],
+    javascript: ['function','const','let','var','return','if','else','for','while','do',
+                 'switch','case','break','continue','try','catch','finally','class','extends',
+                 'new','this','typeof','instanceof','import','export','default','async','await',
+                 'null','undefined','true','false'],
+    c: ['int','float','double','char','void','if','else','for','while','do','switch','case',
+        'break','continue','return','struct','union','enum','typedef','static','const',
+        'sizeof','include','define','NULL']
+  };
+
+  const kwSet = new Set(KEYWORDS[lang] || KEYWORDS.java);
+  const lines = code.split('\n');
+  let keywords=0, operators=0, literals=0, identifiers=0, comments=0, brackets=0;
+  let maxNesting=0, blankLines=0, commentLines=0, longestLine=0, totalTokens=0;
+  const lineLengths=[], lineNesting=[], lineTypes=[];
+  const kwFreq = {};
+  let currentNesting = 0;
+  let inBlock = false;
+
+  for (const line of lines) {
+    lineLengths.push(line.length);
+    if (line.length > longestLine) longestLine = line.length;
+    const trimmed = line.trim();
+    if (!trimmed) { blankLines++; lineTypes.push('blank'); lineNesting.push(currentNesting); continue; }
+
+    let isComment = false;
+    if (inBlock || trimmed.startsWith('//') || trimmed.startsWith('#')) { commentLines++; comments++; isComment = true; }
+    if (trimmed.includes('/*')) inBlock = true;
+    if (trimmed.includes('*/')) inBlock = false;
+
+    for (const c of line) {
+      if ('{(['.includes(c)) { currentNesting++; brackets++; }
+      if ('})]'.includes(c)) { currentNesting = Math.max(0, currentNesting-1); brackets++; }
+    }
+    if (currentNesting > maxNesting) maxNesting = currentNesting;
+    lineNesting.push(currentNesting);
+
+    let lineKw=0, lineOp=0, lineLit=0, lineId=0;
+    const tokens = line.matchAll(/"[^"]*"|'[^']*'|\b\d+\.?\d*\b|[+\-*/%=<>!&|^~?:]+|\b[a-zA-Z_][a-zA-Z0-9_]*\b/g);
+    for (const [tok] of tokens) {
+      totalTokens++;
+      if (tok.startsWith('"') || tok.startsWith("'") || /^\d/.test(tok)) { literals++; lineLit++; }
+      else if (/^[+\-*/%=<>!&|^~?:]+$/.test(tok)) { operators++; lineOp++; }
+      else if (kwSet.has(tok)) { keywords++; lineKw++; kwFreq[tok] = (kwFreq[tok]||0)+1; }
+      else { identifiers++; lineId++; }
+    }
+
+    if (isComment) lineTypes.push('comment');
+    else if (lineKw >= lineId && lineKw > 0) lineTypes.push('keyword');
+    else if (lineLit > lineOp && lineLit > 0) lineTypes.push('literal');
+    else if (lineOp > 0) lineTypes.push('operator');
+    else lineTypes.push('identifier');
+  }
+
+  const topKeywords = Object.entries(kwFreq).sort((a,b)=>b[1]-a[1]).slice(0,10)
+    .map(([word,count])=>({word,count}));
+
+  // simple hash
+  let hash = 0n;
+  for (const c of code) hash = hash * 31n + BigInt(c.charCodeAt(0));
+
+  return {
+    language: lang, totalLines: lines.length, totalTokens,
+    keywords, identifiers, operators, literals, comments, brackets,
+    maxNesting, blankLines, commentLines, longestLine,
+    complexity: Math.min(100, maxNesting*12 + (keywords*100/Math.max(1,totalTokens))|0),
+    verbosity:  Math.min(100, longestLine),
+    abstraction:Math.min(100, (identifiers*100/Math.max(1,totalTokens))|0),
+    structure:  Math.min(100, (brackets*100/Math.max(1,totalTokens))|0),
+    literacy:   Math.min(100, (comments*100/Math.max(1,lines.length))|0),
+    dnaHash: Number(hash % 9999999999n),
+    topKeywords, lineLengths, lineNesting, lineTypes
+  };
+}
+
+// ── Update UI panels ──────────────────────────────────────────────────────────
+function updateUI(d) {
+  document.getElementById('s-kw').textContent  = d.keywords;
+  document.getElementById('s-id').textContent  = d.identifiers;
+  document.getElementById('s-op').textContent  = d.operators;
+  document.getElementById('s-lit').textContent = d.literals;
+  document.getElementById('s-cm').textContent  = d.comments;
+  document.getElementById('s-ln').textContent  = d.totalLines;
+
+  // Traits
+  setTrait('complexity',  d.complexity);
+  setTrait('verbosity',   d.verbosity);
+  setTrait('abstraction', d.abstraction);
+  setTrait('structure',   d.structure);
+  setTrait('literacy',    d.literacy);
+
+  // Keywords
+  const kwList = document.getElementById('kwList');
+  kwList.innerHTML = '';
+  const colors = ['#ff5577','#ff8844','#f5c400','#00f5c4','#4488ff','#cc88ff'];
+  d.topKeywords.forEach((kw, i) => {
+    if (!kw.count) return;
+    const size = Math.max(10, Math.min(14, 10 + kw.count));
+    const color = colors[i % colors.length];
+    const el = document.createElement('span');
+    el.className = 'kw-tag';
+    el.style.cssText = `color:${color};border-color:${color}33;font-size:${size}px`;
+    el.textContent = `${kw.word} ×${kw.count}`;
+    kwList.appendChild(el);
+  });
+}
+
+function setTrait(name, val) {
+  document.getElementById(`t-${name}`).style.width = val + '%';
+  document.getElementById(`tv-${name}`).textContent = val;
+}
+
+// ── Color helpers ─────────────────────────────────────────────────────────────
+function typeColor(type, alpha=1) {
+  const map = {
+    keyword: `rgba(255,85,119,${alpha})`,
+    identifier: `rgba(0,245,196,${alpha})`,
+    operator: `rgba(255,136,68,${alpha})`,
+    literal: `rgba(245,196,0,${alpha})`,
+    comment: `rgba(68,136,255,${alpha})`,
+    blank: `rgba(30,37,64,${alpha})`,
+  };
+  return map[type] || `rgba(200,216,240,${alpha})`;
+}
+
+// ── Main Visualizations ───────────────────────────────────────────────────────
+function renderMainViz(d) {
+  if (animFrame) cancelAnimationFrame(animFrame);
+  const canvas = document.getElementById('mainCanvas');
+  const container = canvas.parentElement;
+  canvas.width = container.offsetWidth;
+  canvas.height = container.offsetHeight;
+  const ctx = canvas.getContext('2d');
+  animT = 0;
+
+  const draws = { dna: drawDNA, radial: drawRadial, scatter: drawScatter, bars: drawBars };
+  const fn = draws[currentViz] || drawDNA;
+
+  function loop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    fn(ctx, canvas.width, canvas.height, d, animT);
+    animT += 0.012;
+    animFrame = requestAnimationFrame(loop);
+  }
+  loop();
+}
+
+// ── DNA Helix ─────────────────────────────────────────────────────────────────
+function drawDNA(ctx, W, H, d, t) {
+  const lines = d.lineTypes;
+  const nest  = d.lineNesting;
+  const lens  = d.lineLengths;
+  const maxLen = Math.max(...lens, 1);
+  const maxNest = Math.max(...nest, 1);
+
+  ctx.fillStyle = '#080b10';
+  ctx.fillRect(0, 0, W, H);
+
+  const cx = W / 2;
+  const n  = lines.length;
+  const stepY = Math.max(2, (H - 60) / Math.max(n, 1));
+  const amplitude = Math.min(120, W * 0.22);
+  const helixR = 6;
+
+  // Draw connecting rungs first
+  for (let i = 0; i < n; i++) {
+    const y = 30 + i * stepY + (stepY / 2);
+    const phase = (i / Math.max(n, 1)) * Math.PI * 6 + t;
+    const x1 = cx + Math.sin(phase) * amplitude;
+    const x2 = cx + Math.sin(phase + Math.PI) * amplitude;
+    const depth = (Math.sin(phase) + 1) / 2;
+    const color = typeColor(lines[i], 0.15 + depth * 0.25);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1 + (lens[i] / maxLen) * 2;
+    ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
+  }
+
+  // Draw two strands
+  for (let strand = 0; strand < 2; strand++) {
+    const phaseOffset = strand * Math.PI;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const y = 30 + i * stepY + (stepY / 2);
+      const phase = (i / Math.max(n, 1)) * Math.PI * 6 + t + phaseOffset;
+      const x = cx + Math.sin(phase) * amplitude;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = strand === 0 ? 'rgba(0,245,196,0.25)' : 'rgba(255,85,119,0.25)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  // Draw nodes on strand 1
+  for (let i = 0; i < n; i++) {
+    const y = 30 + i * stepY + (stepY / 2);
+    const phase = (i / Math.max(n, 1)) * Math.PI * 6 + t;
+    const x = cx + Math.sin(phase) * amplitude;
+    const depth = (Math.sin(phase) + 1) / 2;
+    const r = helixR * (0.4 + depth * 0.8) * (1 + (nest[i] / Math.max(maxNest,1)) * 0.5);
+
+    if (r < 1) continue;
+    const col = typeColor(lines[i]);
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = col.replace(/[\d.]+\)$/, `${0.3 + depth * 0.7})`);
+    ctx.fill();
+
+    if (depth > 0.6 && r > 3) {
+      ctx.beginPath();
+      ctx.arc(x, y, r + 3, 0, Math.PI * 2);
+      ctx.strokeStyle = col.replace(/[\d.]+\)$/, '0.2)');
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+
+  // Hash label
+  ctx.fillStyle = 'rgba(68,80,112,0.6)';
+  ctx.font = '10px DM Mono, monospace';
+  ctx.fillText(`DNA_HASH: ${Math.abs(d.dnaHash).toString(16).toUpperCase().slice(0,16)}`, 14, H - 12);
+}
+
+// ── Radial ────────────────────────────────────────────────────────────────────
+function drawRadial(ctx, W, H, d, t) {
+  ctx.fillStyle = '#080b10';
+  ctx.fillRect(0, 0, W, H);
+
+  const cx = W/2, cy = H/2;
+  const R  = Math.min(W, H) * 0.38;
+  const lines = d.lineTypes;
+  const nest  = d.lineNesting;
+  const lens  = d.lineLengths;
+  const n = lines.length;
+  const maxLen = Math.max(...lens, 1);
+  const maxNest = Math.max(...nest, 1);
+
+  // Outer ring glow
+  const grad = ctx.createRadialGradient(cx,cy,R*0.7,cx,cy,R*1.2);
+  grad.addColorStop(0,'rgba(0,245,196,0)');
+  grad.addColorStop(1,'rgba(0,245,196,0.03)');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(cx,cy,R*1.2,0,Math.PI*2); ctx.fill();
+
+  for (let i = 0; i < n; i++) {
+    const angle = (i / n) * Math.PI * 2 - Math.PI/2 + t * 0.3;
+    const nestRatio = nest[i] / Math.max(maxNest, 1);
+    const lenRatio  = lens[i] / maxLen;
+    const r = R * (0.3 + lenRatio * 0.7);
+    const r2 = r + nestRatio * 30;
+
+    const x1 = cx + Math.cos(angle) * (R * 0.25);
+    const y1 = cy + Math.sin(angle) * (R * 0.25);
+    const x2 = cx + Math.cos(angle) * r2;
+    const y2 = cy + Math.sin(angle) * r2;
+
+    ctx.strokeStyle = typeColor(lines[i], 0.5 + lenRatio * 0.5);
+    ctx.lineWidth = 1 + lenRatio * 2;
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+
+    const dotR = 2 + nestRatio * 4;
+    ctx.beginPath();
+    ctx.arc(x2, y2, dotR, 0, Math.PI*2);
+    ctx.fillStyle = typeColor(lines[i], 0.8);
+    ctx.fill();
+  }
+
+  // Center label
+  ctx.fillStyle = 'rgba(0,245,196,0.6)';
+  ctx.font = 'bold 13px Bebas Neue, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(d.totalLines + ' LINES', cx, cy - 6);
+  ctx.fillStyle = 'rgba(68,80,112,0.8)';
+  ctx.font = '10px DM Mono, monospace';
+  ctx.fillText(d.totalTokens + ' tokens', cx, cy + 10);
+  ctx.textAlign = 'left';
+}
+
+// ── Scatter ───────────────────────────────────────────────────────────────────
+function drawScatter(ctx, W, H, d, t) {
+  ctx.fillStyle = '#080b10';
+  ctx.fillRect(0, 0, W, H);
+
+  const pad = 48;
+  const lines = d.lineTypes;
+  const nest  = d.lineNesting;
+  const lens  = d.lineLengths;
+  const n = lines.length;
+  const maxLen = Math.max(...lens, 1);
+  const maxNest = Math.max(...nest, 1);
+
+  // Axes
+  ctx.strokeStyle = 'rgba(30,37,64,0.8)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad,pad); ctx.lineTo(pad,H-pad); ctx.lineTo(W-pad,H-pad); ctx.stroke();
+
+  ctx.fillStyle = 'rgba(68,80,112,0.6)';
+  ctx.font = '9px DM Mono, monospace';
+  ctx.fillText('NESTING DEPTH →', pad+4, H-16);
+  ctx.save(); ctx.translate(14, H/2); ctx.rotate(-Math.PI/2);
+  ctx.fillText('LINE LENGTH →', 0, 0); ctx.restore();
+
+  // Grid lines
+  ctx.strokeStyle = 'rgba(30,37,64,0.4)';
+  for (let g = 1; g <= 4; g++) {
+    const gx = pad + (W-pad*2) * g/4;
+    const gy = H-pad - (H-pad*2) * g/4;
+    ctx.beginPath(); ctx.moveTo(gx,pad); ctx.lineTo(gx,H-pad); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pad,gy); ctx.lineTo(W-pad,gy); ctx.stroke();
+  }
+
+  // Dots
+  for (let i = 0; i < n; i++) {
+    const x = pad + (nest[i]/Math.max(maxNest,1)) * (W-pad*2);
+    const y = H-pad - (lens[i]/maxLen) * (H-pad*2);
+    const pulse = Math.sin(t * 2 + i * 0.3) * 0.3 + 0.7;
+    const r = 3 + (lens[i]/maxLen) * 5;
+
+    ctx.beginPath();
+    ctx.arc(x, y, r * pulse, 0, Math.PI*2);
+    ctx.fillStyle = typeColor(lines[i], 0.7 * pulse);
+    ctx.fill();
+  }
+}
+
+// ── Bars ──────────────────────────────────────────────────────────────────────
+function drawBars(ctx, W, H, d, t) {
+  ctx.fillStyle = '#080b10';
+  ctx.fillRect(0, 0, W, H);
+
+  const lines = d.lineTypes;
+  const lens  = d.lineLengths;
+  const nest  = d.lineNesting;
+  const n = lines.length;
+  const maxLen = Math.max(...lens, 1);
+  const maxNest = Math.max(...nest, 1);
+  const barW = Math.max(1, (W-40) / n);
+  const pad = 30;
+
+  for (let i = 0; i < n; i++) {
+    const x = 20 + i * barW;
+    const lenH  = (lens[i]/maxLen) * (H - pad*2 - 40);
+    const nestH = (nest[i]/Math.max(maxNest,1)) * (H - pad*2 - 40);
+    const pulse = 1 + Math.sin(t*1.5 + i*0.15) * 0.03;
+
+    // Nesting bar (background)
+    ctx.fillStyle = typeColor(lines[i], 0.12);
+    ctx.fillRect(x, H-pad-nestH*pulse, barW-0.5, nestH*pulse);
+
+    // Length bar (foreground)
+    ctx.fillStyle = typeColor(lines[i], 0.55 + Math.sin(t+i*0.2)*0.1);
+    ctx.fillRect(x, H-pad-lenH*pulse, barW-0.5, lenH*pulse);
+  }
+
+  // Top glow
+  const topGrad = ctx.createLinearGradient(0,0,0,60);
+  topGrad.addColorStop(0,'rgba(8,11,16,0.8)');
+  topGrad.addColorStop(1,'rgba(8,11,16,0)');
+  ctx.fillStyle = topGrad;
+  ctx.fillRect(0, 0, W, 60);
+
+  ctx.fillStyle = 'rgba(68,80,112,0.7)';
+  ctx.font = '9px DM Mono, monospace';
+  ctx.fillText('█ LINE LENGTH  □ NESTING DEPTH', 24, 18);
+}
+
+// ── Waveform ──────────────────────────────────────────────────────────────────
+function renderWave(d) {
+  const canvas = document.getElementById('waveCanvas');
+  const container = canvas.parentElement;
+  canvas.width = container.offsetWidth;
+  canvas.height = container.offsetHeight;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const lens = d.lineLengths;
+  const types = d.lineTypes;
+  const n = lens.length;
+  const maxLen = Math.max(...lens, 1);
+
+  ctx.fillStyle = 'rgba(8,11,16,0.95)';
+  ctx.fillRect(0,0,W,H);
+
+  const mid = H/2;
+  const step = W / Math.max(n,1);
+
+  // Fill under waveform
+  ctx.beginPath();
+  ctx.moveTo(0, mid);
+  for (let i = 0; i < n; i++) {
+    const x = i * step;
+    const amp = (lens[i]/maxLen) * (H*0.42);
+    ctx.lineTo(x + step/2, mid - amp);
+  }
+  ctx.lineTo(W, mid);
+  ctx.closePath();
+  const fillGrad = ctx.createLinearGradient(0,0,0,H);
+  fillGrad.addColorStop(0,'rgba(0,245,196,0.08)');
+  fillGrad.addColorStop(1,'rgba(0,245,196,0)');
+  ctx.fillStyle = fillGrad;
+  ctx.fill();
+
+  // Waveform line
+  ctx.beginPath();
+  ctx.moveTo(0, mid);
+  for (let i = 0; i < n; i++) {
+    const x = i * step + step/2;
+    const amp = (lens[i]/maxLen) * (H*0.42);
+    ctx.lineTo(x, mid - amp);
+  }
+  ctx.lineTo(W, mid);
+  ctx.strokeStyle = 'rgba(0,245,196,0.5)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Colored dots per type
+  for (let i = 0; i < n; i++) {
+    const x = i * step + step/2;
+    const amp = (lens[i]/maxLen) * (H*0.42);
+    ctx.beginPath();
+    ctx.arc(x, mid-amp, 1.5, 0, Math.PI*2);
+    ctx.fillStyle = typeColor(types[i], 0.9);
+    ctx.fill();
+  }
+
+  // Baseline
+  ctx.strokeStyle = 'rgba(30,37,64,0.5)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0,mid); ctx.lineTo(W,mid); ctx.stroke();
+}
+
+// ── Export ────────────────────────────────────────────────────────────────────
+function exportPNG() {
+  const canvas = document.getElementById('mainCanvas');
+  const link = document.createElement('a');
+  link.download = `codedna_${Date.now()}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+}
+
+function copyHash() {
+  if (!analysisData) return;
+  navigator.clipboard.writeText(Math.abs(analysisData.dnaHash).toString(16).toUpperCase());
+  const btn = event.target;
+  const orig = btn.textContent;
+  btn.textContent = '✓ COPIED';
+  setTimeout(() => btn.textContent = orig, 1500);
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+window.addEventListener('resize', () => {
+  if (analysisData) { renderMainViz(analysisData); renderWave(analysisData); }
+});
+
+// Auto-analyze sample on load
+window.addEventListener('load', () => {
+  loadSample('fibonacci');
+  setTimeout(analyze, 400);
+});
+</script>
+</body>
+</html>
